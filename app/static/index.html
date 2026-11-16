@@ -1,0 +1,1517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Trip Planner for Edinburgh</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+    };
+  </script>
+  <style>
+    /* Clean dedicated scrollbar for the Groq Trip Agent chat box */
+    #chatMessages::-webkit-scrollbar {
+      width: 6px;
+    }
+    #chatMessages::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    #chatMessages::-webkit-scrollbar-thumb {
+      background-color: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    #chatMessages::-webkit-scrollbar-thumb:hover {
+      background-color: rgba(99, 102, 241, 0.7);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Top Navbar -->
+  <header class="bg-indigo-950 dark:bg-slate-900 text-white shadow-md border-b border-indigo-900 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 cursor-pointer" onclick="returnToLanding()">
+        <span class="text-2xl">🏰</span>
+        <div>
+          <h1 class="font-bold text-lg leading-tight">AI Trip Planner for Edinburgh</h1>
+          <p class="text-xs text-indigo-300 dark:text-slate-400">Constraint-aware group itineraries &amp; Groq AI agent</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <button
+          type="button"
+          id="newTripNavBtn"
+          onclick="returnToLanding()"
+          class="hidden bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded text-xs font-semibold transition shadow-sm"
+        >
+          + Create a New One
+        </button>
+        <input
+          id="loadTripIdInput"
+          type="text"
+          autocomplete="off"
+          placeholder="Paste ticket ID (e.g. EDIN-2611-XXXX)..."
+          class="bg-indigo-900/70 dark:bg-slate-800 border border-indigo-700 dark:border-slate-700 rounded px-2.5 py-1.5 text-xs text-white placeholder-indigo-300 dark:placeholder-slate-400 w-56 focus:outline-none focus:border-indigo-400"
+        />
+        <button
+          type="button"
+          onclick="loadExistingTrip()"
+          class="bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded text-xs font-medium transition"
+        >
+          Load Trip
+        </button>
+        <a
+          href="/docs"
+          target="_blank"
+          class="bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-1.5 rounded text-xs font-medium transition"
+        >
+          API Docs ↗
+        </a>
+        <button
+          type="button"
+          id="themeToggleBtn"
+          onclick="toggleTheme()"
+          class="bg-indigo-900/80 dark:bg-slate-800 hover:bg-indigo-800 dark:hover:bg-slate-700 border border-indigo-700 dark:border-slate-600 px-3 py-1.5 rounded text-xs font-medium transition"
+          title="Toggle Dark / Light Mode"
+        >
+          🌙 Dark
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: ChatGPT-Style Centered Prompt Landing + Collapsible Left Saved Trips Sidebar -->
+  <div id="heroLanding" class="flex-1 flex relative overflow-hidden">
+
+    <!-- Left Collapsible Saved Trips Panel -->
+    <aside
+      id="savedTripsSidebar"
+      class="hidden w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between p-4 shrink-0 transition-all"
+    >
+      <div class="space-y-3 overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="text-sm">🗂️</span>
+            <h3 class="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-200">Saved Trips</h3>
+          </div>
+          <button
+            type="button"
+            onclick="toggleSavedTripsPanel()"
+            class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white px-1.5 py-0.5 rounded"
+            title="Close panel"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div id="savedTripsList" class="space-y-2 text-xs"></div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <button
+          type="button"
+          onclick="clearSavedTripsHistory()"
+          id="clearSavedBtn"
+          class="hidden w-full text-[11px] text-slate-400 hover:text-red-500 transition text-left"
+        >
+          Clear saved list
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Centered Landing Area -->
+    <section class="flex-1 flex flex-col items-center justify-center px-4 py-12 relative">
+
+      <!-- Top-Left Sidebar Toggle Button (Always visible on landing page) -->
+      <div class="absolute top-4 left-4 flex items-center gap-2">
+        <button
+          type="button"
+          id="openSavedPanelBtn"
+          onclick="toggleSavedTripsPanel()"
+          class="flex items-center gap-2 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium shadow-sm transition"
+          title="Open saved trips panel"
+        >
+          <span>☰</span>
+          <span>Saved Trips</span>
+          <span id="savedTripsCountBadge" class="hidden bg-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">0</span>
+        </button>
+      </div>
+
+      <div class="w-full max-w-2xl space-y-6">
+        <div class="text-center space-y-2">
+          <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
+            I am your trip planner for Edinburgh, how do you want to plan it out?
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            Describe your dates, group size, wheelchair/step-free needs, transport preference, daily budget, or fixed dinner &amp; train timings.
+          </p>
+        </div>
+
+        <!-- Rounded ChatGPT-style Prompt Pill + Via Form Button -->
+        <form onsubmit="submitHeroPrompt(event)" class="relative">
+          <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-full px-4 py-2.5 shadow-md focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 transition">
+            <span class="text-slate-400 text-lg select-none">🧭</span>
+            <input
+              id="heroPromptInput"
+              type="text"
+              autocomplete="off"
+              placeholder="Ask to plan your Edinburgh trip..."
+              class="flex-1 bg-transparent text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              id="heroSendBtn"
+              class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 py-2 rounded-full transition shadow-sm"
+            >
+              Enter ↑
+            </button>
+            <button
+              type="button"
+              id="viaFormToggleBtn"
+              onclick="toggleHeroForm()"
+              class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 text-xs font-semibold px-3.5 py-2 rounded-full transition"
+            >
+              📋 Via Form
+            </button>
+          </div>
+        </form>
+
+        <!-- Hero Status / Guardrail Refusal Banner -->
+        <div id="heroStatus" class="hidden text-center text-xs sm:text-sm px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 font-medium"></div>
+
+        <!-- Clean Starter Suggestions (shown when form is collapsed) -->
+        <div id="heroSuggestions" class="space-y-1.5 pt-1 max-w-xl mx-auto">
+          <button
+            type="button"
+            onclick="useHeroSuggestion('Plan a 3-day Edinburgh trip for 4 people. One person uses a wheelchair. Budget is £120 per person daily. We have a fixed dinner booking.')"
+            class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-slate-200/70 dark:hover:bg-slate-800/80 text-xs sm:text-sm text-slate-600 dark:text-slate-300 flex items-center gap-3 transition"
+          >
+            <span class="text-indigo-500">♿</span>
+            <span>Plan a 3-day Edinburgh trip for 4 people, 1 wheelchair user, £120/day budget &amp; fixed dinner</span>
+          </button>
+          <button
+            type="button"
+            onclick="useHeroSuggestion('Plan a 2-day Edinburgh museum and art trip for 2 people using Lothian bus and taxi, £140 daily budget.')"
+            class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-slate-200/70 dark:hover:bg-slate-800/80 text-xs sm:text-sm text-slate-600 dark:text-slate-300 flex items-center gap-3 transition"
+          >
+            <span class="text-emerald-500">🚌</span>
+            <span>Plan a 2-day museum &amp; art trip using Lothian bus &amp; taxi (dinner optional)</span>
+          </button>
+          <button
+            type="button"
+            onclick="useHeroSuggestion('Plan a 3-day relaxed Edinburgh gardens and architecture trip for 3 people arriving at Waverley Station at 10:00, £150/day budget.')"
+            class="w-full text-left px-4 py-2.5 rounded-xl hover:bg-slate-200/70 dark:hover:bg-slate-800/80 text-xs sm:text-sm text-slate-600 dark:text-slate-300 flex items-center gap-3 transition"
+          >
+            <span class="text-amber-500">🚆</span>
+            <span>Plan a 3-day relaxed gardens &amp; architecture trip with Waverley Station train arrival</span>
+          </button>
+        </div>
+
+        <!-- Pop-Down Structured Form (Toggled by "Via Form" button) -->
+        <div id="heroFormWrapper" class="hidden bg-white dark:bg-slate-900 rounded-2xl shadow-lg border border-slate-200 dark:border-slate-800 p-6 transition-all">
+          <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
+            <div>
+              <h3 class="font-bold text-base text-slate-900 dark:text-white">Structured Edinburgh Trip Form</h3>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">All dropdowns support instant search &amp; selection • Dinner booking is optional</p>
+            </div>
+            <div class="flex items-center gap-3">
+              <button type="button" onclick="resetFormState()" class="text-xs text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400">
+                Clear fields
+              </button>
+              <button type="button" onclick="toggleHeroForm()" class="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-white font-semibold">
+                ✕ Close
+              </button>
+            </div>
+          </div>
+
+          <form id="createTripForm" autocomplete="off" onsubmit="createTrip(event)" class="space-y-4 text-sm">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Start Date</label>
+                <input
+                  type="date"
+                  id="startDate"
+                  required
+                  onchange="syncEndDateMin()"
+                  class="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">End Date</label>
+                <input
+                  type="date"
+                  id="endDate"
+                  required
+                  class="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Group Size</label>
+                <input
+                  type="number"
+                  id="groupSize"
+                  min="1"
+                  max="10"
+                  placeholder="1–10"
+                  required
+                  class="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Budget/pp (£)</label>
+                <input
+                  type="number"
+                  id="dailyBudget"
+                  min="10"
+                  placeholder="e.g. 120"
+                  required
+                  class="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+
+              <!-- Searchable Single-Select Pace Dropdown -->
+              <div class="relative" id="paceBox">
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Pace</label>
+                <input
+                  id="paceSearch"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Search pace..."
+                  onfocus="openPaceDropdown()"
+                  oninput="filterPace()"
+                  class="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
+                />
+                <div
+                  id="paceDropdown"
+                  class="hidden absolute left-0 right-0 z-30 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg max-h-40 overflow-y-auto text-xs"
+                ></div>
+              </div>
+            </div>
+
+            <!-- Searchable Multi-Select Interests Dropdown -->
+            <div class="relative" id="interestBox">
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Interests (search &amp; multi-select)</label>
+              <div
+                onclick="openInterestDropdown(); document.getElementById('interestSearch').focus();"
+                class="min-h-[38px] w-full border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-800 flex flex-wrap items-center gap-1.5 cursor-text focus-within:border-indigo-500"
+              >
+                <div id="selectedInterestTags" class="flex flex-wrap gap-1"></div>
+                <input
+                  id="interestSearch"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Click or type to search interests..."
+                  onfocus="openInterestDropdown()"
+                  oninput="filterInterests()"
+                  class="flex-1 min-w-[140px] text-xs outline-none bg-transparent text-slate-800 dark:text-slate-100"
+                />
+              </div>
+              <div
+                id="interestDropdown"
+                class="hidden absolute left-0 right-0 z-30 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg max-h-44 overflow-y-auto text-xs"
+              ></div>
+            </div>
+
+            <!-- Searchable Multi-Select Preferred Transport Dropdown -->
+            <div class="relative" id="transportBox">
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Preferred Transport Modes (search &amp; order priority)</label>
+              <div
+                onclick="openTransportDropdown(); document.getElementById('transportSearch').focus();"
+                class="min-h-[38px] w-full border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-800 flex flex-wrap items-center gap-1.5 cursor-text focus-within:border-indigo-500"
+              >
+                <div id="selectedTransportTags" class="flex flex-wrap gap-1"></div>
+                <input
+                  id="transportSearch"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Click or type walking, bus, taxi..."
+                  onfocus="openTransportDropdown()"
+                  oninput="filterTransport()"
+                  class="flex-1 min-w-[140px] text-xs outline-none bg-transparent text-slate-800 dark:text-slate-100"
+                />
+              </div>
+              <div
+                id="transportDropdown"
+                class="hidden absolute left-0 right-0 z-30 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg max-h-40 overflow-y-auto text-xs"
+              ></div>
+            </div>
+
+            <!-- Accessibility Profile -->
+            <div class="bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+              <span class="block text-xs font-semibold text-slate-700 dark:text-slate-200">Group Accessibility Constraints</span>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input type="checkbox" id="wheelchairAccess" onchange="syncWheelchairCheckbox()" class="rounded text-indigo-600" />
+                  <span>♿ Requires <strong>wheelchair access</strong></span>
+                </label>
+                <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input type="checkbox" id="stepFree" class="rounded text-indigo-600" />
+                  Step-free &amp; stair-free required
+                </label>
+                <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input type="checkbox" id="seatingBreaks" class="rounded text-indigo-600" />
+                  25-min seating breaks between visits
+                </label>
+                <div class="flex items-center gap-2">
+                  <label class="text-xs text-slate-600 dark:text-slate-300">Max walk/day (km):</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.5"
+                    max="25"
+                    id="maxWalk"
+                    placeholder="5.0"
+                    class="w-20 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded px-2 py-1 text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- Optional Dinner Booking -->
+            <div class="bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input type="checkbox" id="includeDinnerToggle" onchange="toggleDinnerFields()" class="rounded text-indigo-600" />
+                  <span>🍽️ Add Fixed Dinner Booking <span class="font-normal text-slate-400">(Optional — leave unchecked for AI dinner suggestions)</span></span>
+                </label>
+              </div>
+
+              <div id="dinnerFieldsSection" class="hidden space-y-2 pt-1">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    id="dinnerVenue"
+                    placeholder="Restaurant / venue name"
+                    class="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    type="time"
+                    id="dinnerTime"
+                    class="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    type="number"
+                    id="dinnerPrice"
+                    min="0"
+                    placeholder="Price / person (£)"
+                    class="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input type="checkbox" id="dinnerRecurring" checked class="rounded text-indigo-600" />
+                  Lock recurring dinner slot every evening
+                </label>
+              </div>
+
+              <div class="flex flex-wrap gap-4 pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+                <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input type="checkbox" id="includeArrival" class="rounded text-indigo-600" />
+                  Include Waverley Arrival (Day 1, 10:00)
+                </label>
+                <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input type="checkbox" id="strictHours" class="rounded text-indigo-600" />
+                  Verified opening hours only
+                </label>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              id="createBtn"
+              class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-4 rounded-xl text-sm shadow-sm transition"
+            >
+              Generate Itinerary
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- VIEW 2: Active Itinerary (Main Section) & Groq Agent Chat (Right Section) -->
+  <main id="workspaceView" class="hidden max-w-7xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+
+    <!-- MAIN SECTION: Itinerary, Versions & Alternatives (8 cols) -->
+    <section class="lg:col-span-8 space-y-4">
+
+      <!-- Active Ticket ID & Version Control Bar -->
+      <div id="versionCard" class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Active Ticket ID</span>
+            <div class="flex items-center gap-2.5 mt-0.5">
+              <p id="activeTripId" class="text-sm font-mono font-bold text-indigo-700 dark:text-indigo-400"></p>
+              <span id="versionBadge" class="bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                Version 1
+              </span>
+            </div>
+            <p id="lastChangeSummary" class="text-xs text-slate-500 dark:text-slate-400 mt-1 italic"></p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onclick="returnToLanding()"
+              class="bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold py-1.5 px-3 rounded-lg transition"
+            >
+              + Create a New One
+            </button>
+            <button
+              type="button"
+              onclick="undoTrip()"
+              class="bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-semibold py-1.5 px-3 rounded-lg transition"
+            >
+              ↩ Undo Last Change
+            </button>
+            <button
+              type="button"
+              onclick="fetchVersions()"
+              class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold py-1.5 px-3 rounded-lg transition"
+            >
+              History
+            </button>
+          </div>
+        </div>
+        <div id="versionsList" class="hidden mt-3 text-xs space-y-1 max-h-32 overflow-y-auto border-t border-slate-100 dark:border-slate-800 pt-2"></div>
+      </div>
+
+      <!-- Summary Metrics -->
+      <div id="summaryBar" class="grid grid-cols-3 gap-3"></div>
+
+      <!-- Alternative Itinerary Options Panel -->
+      <div class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-indigo-200 dark:border-indigo-900/60 p-3.5">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-indigo-900 dark:text-indigo-300">✨ Not satisfied? Try an alternative option:</span>
+          <span class="text-[10px] text-slate-400">Keeps same Ticket ID</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <button
+            type="button"
+            onclick="applyAlternative('swap_venues')"
+            class="text-left p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/40 transition"
+          >
+            <div class="font-semibold text-slate-800 dark:text-slate-100">🔄 Swap Venues</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">New places</div>
+          </button>
+          <button
+            type="button"
+            onclick="applyAlternative('free_focus')"
+            class="text-left p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-emerald-400 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/40 transition"
+          >
+            <div class="font-semibold text-slate-800 dark:text-slate-100">💷 Low-Cost</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">£0 parks &amp; art</div>
+          </button>
+          <button
+            type="button"
+            onclick="applyAlternative('relaxed_pace')"
+            class="text-left p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-sky-400 hover:bg-sky-50/50 dark:hover:bg-sky-950/40 transition"
+          >
+            <div class="font-semibold text-slate-800 dark:text-slate-100">🌿 Relaxed</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">Lighter schedule</div>
+          </button>
+          <button
+            type="button"
+            onclick="applyAlternative('packed_pace')"
+            class="text-left p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:bg-amber-50/50 dark:hover:bg-amber-950/40 transition"
+          >
+            <div class="font-semibold text-slate-800 dark:text-slate-100">⚡ Packed</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">Maximize sights</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Days List -->
+      <div id="daysList" class="space-y-4"></div>
+
+      <!-- Warnings & Accessibility Exclusions -->
+      <div class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+        <details open>
+          <summary class="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 cursor-pointer">
+            ⚠️ Plan Warnings (<span id="warningCount">0</span>)
+          </summary>
+          <ul id="warningsList" class="mt-2 space-y-1 text-xs text-slate-600 dark:text-slate-300 list-disc pl-4"></ul>
+        </details>
+
+        <details class="border-t border-slate-100 dark:border-slate-800 pt-2">
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 cursor-pointer">
+            ♿ Accessibility Exclusions (<span id="exclusionCount">0</span>)
+          </summary>
+          <ul id="exclusionsList" class="mt-2 space-y-1 text-xs text-slate-500 dark:text-slate-400 max-h-40 overflow-y-auto"></ul>
+        </details>
+      </div>
+    </section>
+
+    <!-- RIGHT SECTION: Groq AI Agent Follow-Up Chat Box with Dedicated Scroll & Maximise/Minimise (4 cols) -->
+    <section
+      id="groqAgentBox"
+      class="lg:col-span-4 flex flex-col bg-white dark:bg-slate-900 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 overflow-hidden h-[calc(100vh-6.5rem)] self-start sticky top-4 transition-all duration-200"
+    >
+      <div class="bg-slate-900 dark:bg-slate-950 text-white px-4 py-3 flex items-center justify-between border-b border-slate-800 shrink-0">
+        <div>
+          <h2 class="font-bold text-sm">🤖 Groq Trip Agent</h2>
+          <p class="text-[11px] text-slate-400">Follow-up edits, dinner options &amp; venue checks</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="agentResizeBtn"
+            onclick="toggleAgentSize()"
+            class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-medium px-2.5 py-1 rounded-md transition flex items-center gap-1"
+            title="Maximise or Minimise chat box"
+          >
+            ⤢ Maximise
+          </button>
+          <span class="h-2 w-2 rounded-full bg-emerald-400" title="Ready"></span>
+        </div>
+      </div>
+
+      <!-- Dedicated Scrollable Messages Container -->
+      <div id="chatMessages" class="flex-1 min-h-0 p-3 overflow-y-auto space-y-3 text-xs bg-slate-50 dark:bg-slate-950/60"></div>
+
+      <!-- Dynamic Dinner Suggestion Chips (when dinner wasn't booked) -->
+      <div id="dinnerChipsBar" class="hidden px-3 py-1.5 bg-amber-50 dark:bg-amber-950/40 border-t border-amber-200 dark:border-amber-800 flex gap-1.5 overflow-x-auto shrink-0"></div>
+
+      <!-- Quick Follow-Up Suggestions -->
+      <div class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 flex gap-1.5 overflow-x-auto shrink-0">
+        <button type="button" onclick="setPrompt('Switch preferred transport to bus')" class="whitespace-nowrap text-[11px] bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-100 hover:bg-indigo-50 dark:hover:bg-slate-600 px-2 py-0.5 rounded-full">
+          🚌 Use bus
+        </button>
+        <button type="button" onclick="setPrompt('Switch preferred transport to taxi')" class="whitespace-nowrap text-[11px] bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-100 hover:bg-indigo-50 dark:hover:bg-slate-600 px-2 py-0.5 rounded-full">
+          🚕 Use taxi
+        </button>
+        <button type="button" onclick="setPrompt('Add garden to our interests')" class="whitespace-nowrap text-[11px] bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-100 hover:bg-indigo-50 dark:hover:bg-slate-600 px-2 py-0.5 rounded-full">
+          + Garden
+        </button>
+        <button type="button" onclick="setPrompt('Make the pace relaxed')" class="whitespace-nowrap text-[11px] bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-100 hover:bg-indigo-50 dark:hover:bg-slate-600 px-2 py-0.5 rounded-full">
+          Relaxed pace
+        </button>
+      </div>
+
+      <!-- Chat Input -->
+      <form onsubmit="sendChat(event)" class="p-2.5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex gap-2 shrink-0">
+        <input
+          id="chatInput"
+          type="text"
+          autocomplete="off"
+          placeholder="Ask agent to modify plan..."
+          class="flex-1 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-indigo-500"
+        />
+        <button
+          type="submit"
+          id="chatSendBtn"
+          class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-3 py-1.5 rounded-lg text-xs transition"
+        >
+          Send
+        </button>
+      </form>
+    </section>
+
+  </main>
+
+  <script>
+    let currentTripId = null;
+    let currentTripData = null;
+    let isAgentMaximised = false;
+
+    // --- Maximise / Minimise Groq Trip Agent Box ---
+    function setAgentMaximised(maximised) {
+      isAgentMaximised = maximised;
+      const box = document.getElementById("groqAgentBox");
+      const btn = document.getElementById("agentResizeBtn");
+      if (!box || !btn) return;
+
+      if (isAgentMaximised) {
+        box.classList.remove("h-[calc(100vh-6.5rem)]", "self-start", "sticky", "top-4");
+        box.classList.add("h-full", "min-h-[700px]");
+        btn.textContent = "⤡ Minimise";
+      } else {
+        box.classList.remove("h-full", "min-h-[700px]");
+        box.classList.add("h-[calc(100vh-6.5rem)]", "self-start", "sticky", "top-4");
+        btn.textContent = "⤢ Maximise";
+      }
+    }
+
+    function toggleAgentSize() {
+      setAgentMaximised(!isAgentMaximised);
+    }
+
+    // --- Saved Trips Left Sidebar Storage ---
+    const SAVED_TRIPS_KEY = "edinburgh_saved_trips_v1";
+
+    function getSavedTrips() {
+      try {
+        return JSON.parse(localStorage.getItem(SAVED_TRIPS_KEY) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function formatLastUpdated(isoString) {
+      if (!isoString) return "";
+      const dt = new Date(isoString);
+      if (Number.isNaN(dt.getTime())) return "";
+      return dt.toLocaleString(undefined, {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+
+    function saveTripToSidebar(data) {
+      if (!data || !data.trip_id || !data.plan) return;
+      const list = getSavedTrips().filter(t => t.trip_id !== data.trip_id);
+      list.unshift({
+        trip_id: data.trip_id,
+        version: data.version || 1,
+        start_date: data.plan.start_date,
+        end_date: data.plan.end_date,
+        group_size: data.plan.group_size,
+        daily_budget: data.plan.daily_budget_per_person_gbp,
+        visits: data.plan.summary?.scheduled_visits ?? 0,
+        updated_at: data.updated_at || new Date().toISOString(),
+      });
+      localStorage.setItem(SAVED_TRIPS_KEY, JSON.stringify(list.slice(0, 20)));
+      renderSavedTripsSidebar();
+    }
+
+    function renderSavedTripsSidebar() {
+      const list = getSavedTrips();
+      const container = document.getElementById("savedTripsList");
+      const badge = document.getElementById("savedTripsCountBadge");
+      const clearBtn = document.getElementById("clearSavedBtn");
+
+      if (list.length === 0) {
+        badge.classList.add("hidden");
+        clearBtn.classList.add("hidden");
+        container.innerHTML = `
+          <div class="py-8 px-3 text-center text-slate-400 dark:text-slate-500 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+            <p class="text-lg mb-1">📭</p>
+            <p class="font-medium">No trips created so far.</p>
+            <p class="text-[11px] mt-1">Create a trip via prompt or form to see its Ticket ID saved here.</p>
+          </div>
+        `;
+        return;
+      }
+
+      badge.textContent = list.length;
+      badge.classList.remove("hidden");
+      clearBtn.classList.remove("hidden");
+
+      container.innerHTML = list.map(t => {
+        const updatedText = formatLastUpdated(t.updated_at);
+        return `
+          <button
+            type="button"
+            onclick="openSavedTrip('${t.trip_id}')"
+            class="w-full text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-slate-800 transition space-y-1"
+          >
+            <div class="flex items-center justify-between">
+              <span class="font-mono font-bold text-indigo-700 dark:text-indigo-400">${t.trip_id}</span>
+              <span class="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded">v${t.version}</span>
+            </div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">
+              📅 ${t.start_date} → ${t.end_date}
+            </div>
+            <div class="text-[10px] text-slate-400 dark:text-slate-500">
+              👥 ${t.group_size} pax • £${t.daily_budget}/day • ${t.visits} visits
+            </div>
+            ${updatedText ? `<div class="text-[10px] text-indigo-600/80 dark:text-indigo-400/80 pt-0.5">🕒 Updated ${updatedText}</div>` : ""}
+          </button>
+        `;
+      }).join("");
+    }
+
+    function toggleSavedTripsPanel() {
+      const sidebar = document.getElementById("savedTripsSidebar");
+      renderSavedTripsSidebar();
+      sidebar.classList.toggle("hidden");
+    }
+
+    function clearSavedTripsHistory() {
+      localStorage.removeItem(SAVED_TRIPS_KEY);
+      renderSavedTripsSidebar();
+    }
+
+    async function openSavedTrip(tripId) {
+      document.getElementById("loadTripIdInput").value = tripId;
+      await loadExistingTrip();
+    }
+
+    // --- Dark / Light Mode Toggle ---
+    function applyTheme(theme) {
+      const html = document.documentElement;
+      const btn = document.getElementById("themeToggleBtn");
+      if (theme === "dark") {
+        html.classList.add("dark");
+        if (btn) btn.textContent = "☀️ Light";
+      } else {
+        html.classList.remove("dark");
+        if (btn) btn.textContent = "🌙 Dark";
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.contains("dark");
+      const next = isDark ? "light" : "dark";
+      localStorage.setItem("edinburgh_theme", next);
+      applyTheme(next);
+    }
+
+    applyTheme(localStorage.getItem("edinburgh_theme") || "light");
+
+    // --- View Switching (Hero Landing <-> Workspace) ---
+    function showWorkspace() {
+      document.getElementById("heroLanding").classList.add("hidden");
+      document.getElementById("workspaceView").classList.remove("hidden");
+      document.getElementById("newTripNavBtn").classList.remove("hidden");
+      setAgentMaximised(false);
+    }
+
+    function returnToLanding(statusMessage = null) {
+      currentTripId = null;
+      currentTripData = null;
+      resetFormState();
+      renderSavedTripsSidebar();
+      document.getElementById("chatMessages").innerHTML = "";
+      document.getElementById("dinnerChipsBar").classList.add("hidden");
+      document.getElementById("workspaceView").classList.add("hidden");
+      document.getElementById("newTripNavBtn").classList.add("hidden");
+      document.getElementById("heroLanding").classList.remove("hidden");
+
+      const statusBox = document.getElementById("heroStatus");
+      if (statusMessage) {
+        statusBox.textContent = statusMessage;
+        statusBox.classList.remove("hidden");
+      } else {
+        statusBox.classList.add("hidden");
+      }
+      document.getElementById("heroPromptInput").value = "";
+      document.getElementById("heroPromptInput").focus();
+    }
+
+    function toggleHeroForm() {
+      const wrapper = document.getElementById("heroFormWrapper");
+      const suggestions = document.getElementById("heroSuggestions");
+      const btn = document.getElementById("viaFormToggleBtn");
+      const isHidden = wrapper.classList.contains("hidden");
+      if (isHidden) {
+        wrapper.classList.remove("hidden");
+        suggestions.classList.add("hidden");
+        btn.classList.add("ring-2", "ring-indigo-500");
+      } else {
+        wrapper.classList.add("hidden");
+        suggestions.classList.remove("hidden");
+        btn.classList.remove("ring-2", "ring-indigo-500");
+      }
+    }
+
+    function toggleDinnerFields() {
+      const checked = document.getElementById("includeDinnerToggle").checked;
+      const section = document.getElementById("dinnerFieldsSection");
+      if (checked) {
+        section.classList.remove("hidden");
+      } else {
+        section.classList.add("hidden");
+      }
+    }
+
+    function useHeroSuggestion(text) {
+      document.getElementById("heroPromptInput").value = text;
+      submitHeroPrompt(new Event("submit"));
+    }
+
+    async function submitHeroPrompt(e) {
+      e.preventDefault();
+      const input = document.getElementById("heroPromptInput");
+      const message = input.value.trim();
+      if (!message) return;
+
+      const btn = document.getElementById("heroSendBtn");
+      const statusBox = document.getElementById("heroStatus");
+      btn.disabled = true;
+      btn.textContent = "Planning...";
+      statusBox.textContent = "🤖 Checking your Edinburgh trip request...";
+      statusBox.classList.remove("hidden");
+
+      try {
+        const res = await fetch("/api/v1/trips/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(data.detail || data));
+
+        if (data.valid_trip && data.trip_id && data.plan) {
+          input.value = "";
+          statusBox.classList.add("hidden");
+          showWorkspace();
+          appendChat("user", message);
+          appendChat("assistant", data.message || "Itinerary created!");
+          renderDinnerChips(data.dinner_suggestions || []);
+          renderTrip(data);
+        } else {
+          returnToLanding(data.message || "I can only plan out Edinburgh trips for you.");
+        }
+      } catch (err) {
+        returnToLanding("I can only plan out Edinburgh trips for you.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Enter ↑";
+      }
+    }
+
+    function renderDinnerChips(suggestions) {
+      const bar = document.getElementById("dinnerChipsBar");
+      if (!suggestions || suggestions.length === 0) {
+        bar.classList.add("hidden");
+        bar.innerHTML = "";
+        return;
+      }
+      bar.classList.remove("hidden");
+      bar.innerHTML = suggestions.map(s => `
+        <button
+          type="button"
+          onclick="setPrompt('Book dinner at ${s.name.replace(/'/g, "\\'")} at 19:30')"
+          class="whitespace-nowrap text-[11px] bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100 px-2 py-0.5 rounded-full"
+        >
+          🍽️ ${s.name} (£${s.estimated_cost_gbp})
+        </button>
+      `).join("");
+    }
+
+    // --- Date Constraints (No Past Dates) ---
+    function getTodayISO() {
+      const now = new Date();
+      const offset = now.getTimezoneOffset() * 60000;
+      return new Date(now.getTime() - offset).toISOString().split("T")[0];
+    }
+
+    function initDateConstraints() {
+      const today = getTodayISO();
+      const startEl = document.getElementById("startDate");
+      const endEl = document.getElementById("endDate");
+      startEl.min = today;
+      endEl.min = startEl.value || today;
+    }
+
+    function syncEndDateMin() {
+      const startVal = document.getElementById("startDate").value;
+      const endEl = document.getElementById("endDate");
+      const minDate = startVal || getTodayISO();
+      endEl.min = minDate;
+      if (endEl.value && endEl.value < minDate) {
+        endEl.value = minDate;
+      }
+    }
+
+    // --- Searchable Pace Dropdown ---
+    const AVAILABLE_PACES = [
+      { value: "relaxed", label: "Relaxed (fewer stops, unhurried)" },
+      { value: "balanced", label: "Balanced (moderate daily sightseeing)" },
+      { value: "packed", label: "Packed (maximize sights per day)" }
+    ];
+    let selectedPace = "";
+
+    function openPaceDropdown() {
+      filterPace();
+      document.getElementById("paceDropdown").classList.remove("hidden");
+    }
+
+    function filterPace() {
+      const query = document.getElementById("paceSearch").value.trim().toLowerCase();
+      const dropdown = document.getElementById("paceDropdown");
+      const matches = AVAILABLE_PACES.filter(p => p.label.toLowerCase().includes(query) || p.value.includes(query));
+      dropdown.innerHTML = matches.length === 0
+        ? `<div class="px-3 py-2 text-slate-400">No matching pace</div>`
+        : matches.map(p => `
+          <div
+            onclick="selectPace('${p.value}', '${p.label}')"
+            class="px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700 cursor-pointer text-slate-700 dark:text-slate-200 ${selectedPace === p.value ? 'font-bold text-indigo-600 dark:text-indigo-400' : ''}"
+          >
+            ${p.label}
+          </div>
+        `).join("");
+    }
+
+    function selectPace(val, label) {
+      selectedPace = val;
+      document.getElementById("paceSearch").value = label;
+      document.getElementById("paceDropdown").classList.add("hidden");
+    }
+
+    // --- Searchable Multi-Select Interests Dropdown ---
+    const AVAILABLE_INTERESTS = [
+      "museum", "art", "history", "garden", "castle",
+      "food", "architecture", "park", "viewpoint", "whisky",
+      "literature", "shopping", "nature", "family"
+    ];
+    let selectedInterests = [];
+
+    function renderInterestTags() {
+      const container = document.getElementById("selectedInterestTags");
+      container.innerHTML = selectedInterests.map(tag => `
+        <span class="inline-flex items-center gap-1 bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 text-[11px] font-medium px-2 py-0.5 rounded-full">
+          ${tag}
+          <button type="button" onclick="removeInterest('${tag}', event)" class="hover:text-indigo-950 dark:hover:text-white font-bold">&times;</button>
+        </span>
+      `).join("");
+    }
+
+    function openInterestDropdown() {
+      filterInterests();
+      document.getElementById("interestDropdown").classList.remove("hidden");
+    }
+
+    function filterInterests() {
+      const query = document.getElementById("interestSearch").value.trim().toLowerCase();
+      const dropdown = document.getElementById("interestDropdown");
+      const matches = AVAILABLE_INTERESTS.filter(
+        item => !selectedInterests.includes(item) && item.includes(query)
+      );
+
+      dropdown.innerHTML = matches.length === 0
+        ? `<div class="px-3 py-2 text-slate-400">No matching interests</div>`
+        : matches.map(item => `
+          <div
+            onclick="addInterest('${item}')"
+            class="px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700 cursor-pointer flex items-center justify-between text-slate-700 dark:text-slate-200"
+          >
+            <span>${item}</span>
+            <span class="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">+ Add</span>
+          </div>
+        `).join("");
+    }
+
+    function addInterest(tag) {
+      if (!selectedInterests.includes(tag)) {
+        selectedInterests.push(tag);
+        renderInterestTags();
+      }
+      document.getElementById("interestSearch").value = "";
+      filterInterests();
+    }
+
+    function removeInterest(tag, e) {
+      e.stopPropagation();
+      selectedInterests = selectedInterests.filter(t => t !== tag);
+      renderInterestTags();
+      filterInterests();
+    }
+
+    // --- Searchable Multi-Select Preferred Transport Dropdown ---
+    const AVAILABLE_TRANSPORTS = [
+      { value: "walking", label: "🚶 Walking" },
+      { value: "bus", label: "🚌 Lothian Bus" },
+      { value: "taxi", label: "🚕 Taxi" }
+    ];
+    let selectedTransports = [];
+
+    function renderTransportTags() {
+      const container = document.getElementById("selectedTransportTags");
+      container.innerHTML = selectedTransports.map((mode, idx) => {
+        const found = AVAILABLE_TRANSPORTS.find(t => t.value === mode);
+        return `
+          <span class="inline-flex items-center gap-1 bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[11px] font-medium px-2 py-0.5 rounded-full">
+            ${idx + 1}. ${found ? found.label : mode}
+            <button type="button" onclick="removeTransport('${mode}', event)" class="hover:text-emerald-950 dark:hover:text-white font-bold">&times;</button>
+          </span>
+        `;
+      }).join("");
+    }
+
+    function openTransportDropdown() {
+      filterTransport();
+      document.getElementById("transportDropdown").classList.remove("hidden");
+    }
+
+    function filterTransport() {
+      const query = document.getElementById("transportSearch").value.trim().toLowerCase();
+      const dropdown = document.getElementById("transportDropdown");
+      const matches = AVAILABLE_TRANSPORTS.filter(
+        t => !selectedTransports.includes(t.value) && (t.value.includes(query) || t.label.toLowerCase().includes(query))
+      );
+
+      dropdown.innerHTML = matches.length === 0
+        ? `<div class="px-3 py-2 text-slate-400">All transport modes selected</div>`
+        : matches.map(t => `
+          <div
+            onclick="addTransport('${t.value}')"
+            class="px-3 py-1.5 hover:bg-emerald-50 dark:hover:bg-slate-700 cursor-pointer flex items-center justify-between text-slate-700 dark:text-slate-200"
+          >
+            <span>${t.label}</span>
+            <span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">+ Add Priority</span>
+          </div>
+        `).join("");
+    }
+
+    function addTransport(mode) {
+      if (!selectedTransports.includes(mode)) {
+        selectedTransports.push(mode);
+        renderTransportTags();
+      }
+      document.getElementById("transportSearch").value = "";
+      filterTransport();
+    }
+
+    function removeTransport(mode, e) {
+      e.stopPropagation();
+      selectedTransports = selectedTransports.filter(m => m !== mode);
+      renderTransportTags();
+      filterTransport();
+    }
+
+    // Close all custom dropdowns when clicking outside
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#interestBox")) {
+        document.getElementById("interestDropdown").classList.add("hidden");
+      }
+      if (!e.target.closest("#transportBox")) {
+        document.getElementById("transportDropdown").classList.add("hidden");
+      }
+      if (!e.target.closest("#paceBox")) {
+        document.getElementById("paceDropdown").classList.add("hidden");
+      }
+    });
+
+    function syncWheelchairCheckbox() {
+      if (document.getElementById("wheelchairAccess").checked) {
+        document.getElementById("stepFree").checked = true;
+      }
+    }
+
+    // --- Reset Form Completely on Every Load/Refresh ---
+    function resetFormState() {
+      const form = document.getElementById("createTripForm");
+      if (form) form.reset();
+      document.getElementById("loadTripIdInput").value = "";
+      document.getElementById("dinnerFieldsSection").classList.add("hidden");
+      selectedInterests = [];
+      selectedTransports = [];
+      selectedPace = "";
+      renderInterestTags();
+      renderTransportTags();
+      initDateConstraints();
+    }
+
+    window.addEventListener("pageshow", () => {
+      resetFormState();
+      renderSavedTripsSidebar();
+    });
+
+    // --- Workspace Chat & Trip Actions ---
+    function setPrompt(text) {
+      document.getElementById("chatInput").value = text;
+      document.getElementById("chatInput").focus();
+    }
+
+    function appendChat(role, text) {
+      const box = document.getElementById("chatMessages");
+      const div = document.createElement("div");
+      if (role === "user") {
+        div.className = "ml-6 bg-indigo-600 text-white rounded-lg p-2.5 shadow-sm";
+      } else if (role === "error") {
+        div.className = "bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 rounded-lg p-2.5";
+      } else {
+        div.className = "mr-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg p-2.5 shadow-sm whitespace-pre-wrap";
+      }
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function createTrip(e) {
+      e.preventDefault();
+      if (!selectedPace) {
+        alert("Please select a pace from the Pace dropdown.");
+        openPaceDropdown();
+        document.getElementById("paceSearch").focus();
+        return;
+      }
+      if (selectedInterests.length === 0) {
+        alert("Please select at least one interest tag.");
+        openInterestDropdown();
+        document.getElementById("interestSearch").focus();
+        return;
+      }
+      if (selectedTransports.length === 0) {
+        alert("Please select at least one preferred transport mode.");
+        openTransportDropdown();
+        document.getElementById("transportSearch").focus();
+        return;
+      }
+
+      const includeDinner = document.getElementById("includeDinnerToggle").checked;
+      let dinnerObj = null;
+      if (includeDinner) {
+        const venue = document.getElementById("dinnerVenue").value.trim();
+        const timeRaw = document.getElementById("dinnerTime").value;
+        const priceVal = document.getElementById("dinnerPrice").value;
+        if (!venue || !timeRaw || priceVal === "") {
+          alert("Please fill in the dinner venue, time, and price—or uncheck dinner to keep it optional.");
+          return;
+        }
+        const dinnerTime = timeRaw.length === 5 ? `${timeRaw}:00` : timeRaw;
+        const startDate = document.getElementById("startDate").value;
+        dinnerObj = {
+          venue_name: venue,
+          location: "Castlehill, The Royal Mile, Edinburgh",
+          latitude: 55.9488,
+          longitude: -3.1956,
+          start_time: dinnerTime,
+          duration_minutes: 90,
+          price_per_person_gbp: Number(priceVal),
+          booking_reference: "EDIN-101",
+          confirmed: true,
+          confirmed_dates: [startDate],
+          booking_references_by_date: { [startDate]: "EDIN-101" },
+          recurring_each_day: document.getElementById("dinnerRecurring").checked
+        };
+      }
+
+      const btn = document.getElementById("createBtn");
+      btn.disabled = true;
+      btn.textContent = "Scheduling...";
+
+      const startDate = document.getElementById("startDate").value;
+      const endDate = document.getElementById("endDate").value;
+      const wheelchair = document.getElementById("wheelchairAccess").checked;
+      const stepFree = wheelchair || document.getElementById("stepFree").checked;
+      const maxWalkVal = document.getElementById("maxWalk").value;
+
+      const payload = {
+        city: "Edinburgh",
+        start_date: startDate,
+        end_date: endDate,
+        group_size: Number(document.getElementById("groupSize").value),
+        daily_budget_per_person_gbp: Number(document.getElementById("dailyBudget").value),
+        interests: [...selectedInterests],
+        pace: selectedPace,
+        preferred_transport_modes: [...selectedTransports],
+        accessibility_profiles: [
+          {
+            traveller_id: "traveller-1",
+            step_free_required: stepFree,
+            wheelchair_access_required: wheelchair,
+            avoid_stairs: stepFree,
+            max_walking_km_per_day: maxWalkVal ? Number(maxWalkVal) : 5.0,
+            needs_seating_breaks: document.getElementById("seatingBreaks").checked,
+            hearing_loop_required: false,
+            visual_support_required: false,
+            quiet_space_required: false,
+            other_requirements: []
+          }
+        ],
+        dinner_booking: dinnerObj,
+        fixed_events: document.getElementById("includeArrival").checked ? [
+          {
+            title: "Arrival at Edinburgh Waverley Station",
+            event_type: "train",
+            start_at: `${startDate}T10:00:00Z`,
+            end_at: `${startDate}T10:30:00Z`,
+            location: "Waverley Bridge, Edinburgh",
+            location_latitude: 55.9522,
+            location_longitude: -3.1890,
+            buffer_before_minutes: 45,
+            buffer_after_minutes: 15
+          }
+        ] : [],
+        allow_unverified_opening_hours: !document.getElementById("strictHours").checked
+      };
+
+      try {
+        const res = await fetch("/api/v1/trips", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(data.detail || data));
+
+        showWorkspace();
+        let welcomeMsg = `Created trip ${data.trip_id} (Version ${data.version}) with ${data.plan.summary.scheduled_visits} scheduled visits.`;
+
+        if (!dinnerObj) {
+          const placesRes = await fetch("/api/v1/places?q=food&limit=5");
+          if (placesRes.ok) {
+            const placesData = await placesRes.json();
+            const list = placesData.results || [];
+            if (list.length > 0) {
+              const formatted = list.map(p => `• ${p.name} (${p.neighborhood || 'Edinburgh'}, ~£${p.estimated_cost_gbp ?? 25}/pp)`).join("\n");
+              welcomeMsg += `\n\n🍽️ You left dinner optional—would you like to add a dinner booking? Here are dinner spots from our Edinburgh catalog:\n${formatted}`;
+              renderDinnerChips(list.map(p => ({ name: p.name, estimated_cost_gbp: p.estimated_cost_gbp ?? 25 })));
+            } else {
+              welcomeMsg += `\n\n🍽️ You left dinner optional—would you like to add a dinner booking? Tell me a venue name and time!`;
+            }
+          }
+        } else {
+          renderDinnerChips([]);
+        }
+
+        appendChat("assistant", welcomeMsg);
+        renderTrip(data);
+      } catch (err) {
+        alert("Failed to create trip: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Generate Itinerary";
+      }
+    }
+
+    async function applyAlternative(mode) {
+      if (!currentTripId || !currentTripData) return;
+
+      const changePayload = {
+        add_interests: [],
+        remove_interests: [],
+        exclude_place_ids: [],
+        include_place_ids: [],
+        change_summary: ""
+      };
+
+      if (mode === "swap_venues") {
+        const currentPlaceIds = [];
+        (currentTripData.plan.days || []).forEach(day => {
+          (day.events || []).forEach(ev => {
+            if (ev.place_id && ev.kind !== "fixed_commitment" && !ev.locked) {
+              currentPlaceIds.push(ev.place_id);
+            }
+          });
+        });
+        if (currentPlaceIds.length === 0) {
+          appendChat("assistant", "No scheduled stops to swap right now—try broadening interests or budget first.");
+          return;
+        }
+        changePayload.exclude_place_ids = currentPlaceIds;
+        changePayload.change_summary = "Swapped to alternative Edinburgh venues";
+      } else if (mode === "free_focus") {
+        const paidPlaceIds = [];
+        (currentTripData.plan.days || []).forEach(day => {
+          (day.events || []).forEach(ev => {
+            if (ev.place_id && (ev.budget_cost_per_person_gbp || 0) > 0 && !ev.locked) {
+              paidPlaceIds.push(ev.place_id);
+            }
+          });
+        });
+        changePayload.exclude_place_ids = paidPlaceIds;
+        changePayload.add_interests = ["art", "park", "garden"];
+        changePayload.change_summary = "Switched to free & low-cost Edinburgh options";
+      } else if (mode === "relaxed_pace") {
+        changePayload.pace = "relaxed";
+        changePayload.change_summary = "Adjusted itinerary to relaxed pace";
+      } else if (mode === "packed_pace") {
+        changePayload.pace = "packed";
+        changePayload.change_summary = "Adjusted itinerary to packed pace";
+      }
+
+      try {
+        const res = await fetch(`/api/v1/trips/${currentTripId}/changes`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(changePayload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(data.detail || data));
+        renderTrip(data);
+        appendChat("assistant", `${changePayload.change_summary} (${data.trip_id} → Version ${data.version}).`);
+      } catch (err) {
+        appendChat("error", "Could not apply alternative: " + err.message);
+      }
+    }
+
+    async function loadExistingTrip() {
+      const id = document.getElementById("loadTripIdInput").value.trim();
+      if (!id) return;
+      try {
+        const res = await fetch(`/api/v1/trips/${id}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(data.detail || data));
+        showWorkspace();
+        appendChat("assistant", `Loaded trip ${data.trip_id} at Version ${data.version}. How would you like to adjust it?`);
+        renderTrip(data);
+      } catch (err) {
+        alert("Could not load trip: " + err.message);
+      }
+    }
+
+    async function undoTrip() {
+      if (!currentTripId) return;
+      try {
+        const res = await fetch(`/api/v1/trips/${currentTripId}/undo`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(data.detail || data));
+        renderTrip(data);
+        appendChat("assistant", `Reverted ${data.trip_id} to Version ${data.version}.`);
+      } catch (err) {
+        appendChat("error", "Undo failed: " + err.message);
+      }
+    }
+
+    async function fetchVersions() {
+      if (!currentTripId) return;
+      const box = document.getElementById("versionsList");
+      box.classList.toggle("hidden");
+      if (box.classList.contains("hidden")) return;
+      try {
+        const res = await fetch(`/api/v1/trips/${currentTripId}/versions`);
+        const data = await res.json();
+        const versions = Array.isArray(data) ? data : (data.versions || []);
+        box.innerHTML = versions.map(v =>
+          `<div class="flex justify-between py-0.5 text-slate-600 dark:text-slate-300">
+            <span class="font-semibold">v${v.version}</span>
+            <span class="truncate ml-2">${v.last_change_summary || "Initial plan"}</span>
+          </div>`
+        ).join("") || "<div>No version history found.</div>";
+      } catch (err) {
+        box.textContent = "Error loading history.";
+      }
+    }
+
+    async function sendChat(e) {
+      e.preventDefault();
+      if (!currentTripId) return;
+      const input = document.getElementById("chatInput");
+      const message = input.value.trim();
+      if (!message) return;
+
+      appendChat("user", message);
+      input.value = "";
+      const btn = document.getElementById("chatSendBtn");
+      btn.disabled = true;
+      btn.textContent = "...";
+
+      try {
+        const res = await fetch(`/api/v1/trips/${currentTripId}/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(data.detail || data));
+
+        const replyText = data.reply || data.assistant_message || data.message || "Plan updated.";
+        appendChat("assistant", replyText);
+
+        if (data.trip) {
+          renderTrip(data.trip);
+        } else if (data.plan && data.trip_id) {
+          renderTrip(data);
+        } else {
+          const refresh = await fetch(`/api/v1/trips/${currentTripId}`);
+          if (refresh.ok) renderTrip(await refresh.json());
+        }
+      } catch (err) {
+        appendChat("error", "Agent error: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Send";
+      }
+    }
+
+    function renderTrip(data) {
+      currentTripId = data.trip_id;
+      currentTripData = data;
+      document.getElementById("loadTripIdInput").value = currentTripId;
+      saveTripToSidebar(data);
+
+      document.getElementById("activeTripId").textContent = currentTripId;
+      document.getElementById("versionBadge").textContent = `Version ${data.version}`;
+      document.getElementById("lastChangeSummary").textContent = data.last_change_summary || "Initial generated itinerary";
+
+      const plan = data.plan;
+      const summary = plan.summary || {};
+
+      document.getElementById("summaryBar").innerHTML = `
+        <div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-center">
+          <div class="text-lg font-bold text-indigo-700 dark:text-indigo-400">${summary.scheduled_visits ?? 0}</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Scheduled Visits</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-center">
+          <div class="text-lg font-bold text-emerald-700 dark:text-emerald-400">£${plan.daily_budget_per_person_gbp}</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Daily Cap / Person</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-center">
+          <div class="text-lg font-bold text-slate-800 dark:text-slate-100">${plan.group_size}</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Travellers</div>
+        </div>
+      `;
+
+      const modeIcons = { walking: "🚶", bus: "🚌", taxi: "🚕" };
+      const daysEl = document.getElementById("daysList");
+      daysEl.innerHTML = (plan.days || []).map(day => {
+        const eventsHtml = day.events.length === 0
+          ? `<p class="text-xs text-slate-400 italic py-2">No visits fit current accessibility or time constraints on this day.</p>`
+          : day.events.map(ev => {
+              const isLocked = ev.kind === "fixed_commitment" || ev.kind === "fixed_dinner" || ev.locked;
+              const modeIcon = ev.travel_before ? (modeIcons[ev.travel_before.mode] || "🚶") : "";
+              const travelCostText = ev.travel_before?.estimated_cost_per_person_gbp > 0
+                ? ` • £${ev.travel_before.estimated_cost_per_person_gbp.toFixed(2)}/pp`
+                : "";
+              const travelBadge = ev.travel_before
+                ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 mb-1">${modeIcon} ${ev.travel_before.duration_minutes} min ${ev.travel_before.mode} (${ev.travel_before.distance_km} km${travelCostText})</div>`
+                : "";
+              const accessTag = ev.accessibility?.wheelchair_access
+                ? `<span class="bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded text-[10px] font-medium">♿ Wheelchair &amp; step-free</span>`
+                : (ev.accessibility?.step_free_access
+                    ? `<span class="bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded text-[10px] font-medium">♿ Step-free verified</span>`
+                    : "");
+              const hoursTag = ev.opening_hours_status === "unverified"
+                ? `<span class="bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 px-1.5 py-0.5 rounded text-[10px]">Hours unverified</span>`
+                : `<span class="bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 px-1.5 py-0.5 rounded text-[10px]">Hours verified</span>`;
+
+              return `
+                <div class="border-l-2 ${isLocked ? "border-amber-500 bg-amber-50/40 dark:bg-amber-950/20" : "border-indigo-500 bg-slate-50/70 dark:bg-slate-800/60"} pl-3 py-2 pr-2 rounded-r-lg">
+                  ${travelBadge}
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <span class="text-xs font-mono font-bold text-indigo-900 dark:text-indigo-300">${ev.start_time} – ${ev.end_time}</span>
+                      <h4 class="font-semibold text-sm text-slate-900 dark:text-white">${ev.title}</h4>
+                      <p class="text-[11px] text-slate-500 dark:text-slate-400">${ev.neighborhood || ev.location || ""} ${ev.category ? "• " + ev.category : ""}</p>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">£${ev.budget_cost_per_person_gbp ?? 0}</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5 mt-1.5">
+                    ${isLocked ? `<span class="bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 px-1.5 py-0.5 rounded text-[10px] font-semibold">🔒 Locked</span>` : ""}
+                    ${accessTag}
+                    ${!isLocked ? hoursTag : ""}
+                  </div>
+                </div>
+              `;
+            }).join("");
+
+        return `
+          <div class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2 mb-3">
+              <h3 class="font-bold text-sm text-slate-900 dark:text-white">📅 ${day.date}</h3>
+              <span class="text-[11px] text-slate-500 dark:text-slate-400">
+                Walk: <strong>${day.budget.walking_distance_km}</strong> / ${day.budget.walking_limit_km} km
+              </span>
+            </div>
+            <div class="space-y-2.5">${eventsHtml}</div>
+          </div>
+        `;
+      }).join("");
+
+      const warnings = summary.global_warnings || [];
+      document.getElementById("warningCount").textContent = warnings.length;
+      document.getElementById("warningsList").innerHTML = warnings.map(w => `<li>${w}</li>`).join("");
+
+      const exclusions = summary.accessibility_exclusions || {};
+      const entries = Object.entries(exclusions);
+      document.getElementById("exclusionCount").textContent = entries.length;
+      document.getElementById("exclusionsList").innerHTML = entries.map(
+        ([place, reasons]) => `<li><strong>${place}:</strong> ${reasons.join(", ")}</li>`
+      ).join("");
+    }
+  </script>
+</body>
+</html>

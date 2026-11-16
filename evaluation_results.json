@@ -1,0 +1,209 @@
+{
+  "benchmark": "synthetic_10_scenario_comparison",
+  "baseline_description": "Naive fixed-block itinerary that does not enforce constraints",
+  "constraint_aware_description": "Deterministic scheduler with access filters, budget checks and locked event buffers",
+  "scenarios": [
+    {
+      "baseline": {
+        "train_buffer_conflicts": 1,
+        "unverified_train_transfers": 1,
+        "accessibility_violations": 4,
+        "budget_overrun_days": 1,
+        "missing_dinner_slots": 1
+      },
+      "constraint_aware": {
+        "train_buffer_conflicts": 0,
+        "unverified_train_transfers": 0,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 0
+      },
+      "planner_visit_count": 2,
+      "planner_unknown_opening_hours_flags": 2
+    },
+    {
+      "baseline": {
+        "train_buffer_conflicts": 2,
+        "unverified_train_transfers": 1,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 1,
+        "missing_dinner_slots": 1
+      },
+      "constraint_aware": {
+        "train_buffer_conflicts": 0,
+        "unverified_train_transfers": 0,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 0
+      },
+      "planner_visit_count": 4,
+      "planner_unknown_opening_hours_flags": 4
+    },
+    {
+      "baseline": {
+        "train_buffer_conflicts": 1,
+        "unverified_train_transfers": 1,
+        "accessibility_violations": 4,
+        "budget_overrun_days": 1,
+        "missing_dinner_slots": 1
+      },
+      "constraint_aware": {
+        "train_buffer_conflicts": 0,
+        "unverified_train_transfers": 0,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 0
+      },
+      "planner_visit_count": 4,
+      "planner_unknown_opening_hours_flags": 3
+    },
+    {
+      "baseline": {
+        "train_buffer_conflicts": 2,
+        "unverified_train_transfers": 1,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 1,
+        "missing_dinner_slots": 1
+      },
+      "constraint_aware": {
+        "train_buffer_conflicts": 0,
+        "unverified_train_transfers": 0,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 0
+      },
+      "planner_visit_count": 3,
+      "planner_unknown_opening_hours_flags": 3
+    },
+    {
+      "baseline": {
+        "train_buffer_conflicts": 1,
+        "unverified_train_transfers": 1,
+        "accessibility_violations": 4,
+        "budget_overrun_days": 1,
+        "missing_dinner_slots": 1
+      },
+      "constraint_aware": {
+        "train_buffer_conflicts": 0,
+        "unverified_train_transfers": 0,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 0
+      },
+      "planner_visit_count": 3,
+      "planner_unknown_opening_hours_flags": 3
+    },
+    {
+      "baseline": {
+        "train_buffer_conflicts": 2,
+        "unverified_train_transfers": 1,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 1,
+        "missing_dinner_slots": 1
+      },
+      "constraint_aware": {
+        "train_buffer_conflicts": 0,
+        "unverified_train_transfers": 0,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 0
+      },
+      "planner_visit_count": 5,
+      "planner_unknown_opening_hours_flags": 5
+    },
+    {
+      "baseline": {
+        "train_buffer_conflicts": 1,
+        "unverified_train_transfers": 1,
+        "accessibility_violations": 4,
+        "budget_overrun_days": 1,
+        "missing_dinner_slots": 1
+      },
+      "constraint_aware": {
+        "train_buffer_conflicts": 0,
+        "unverified_train_transfers": 0,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 0
+      },
+      "planner_visit_count": 2,
+      "planner_unknown_opening_hours_flags": 2
+    },
+    {
+      "baseline": {
+        "train_buffer_conflicts": 2,
+        "unverified_train_transfers": 1,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 1,
+        "missing_dinner_slots": 1
+      },
+      "constraint_aware": {
+        "train_buffer_conflicts": 0,
+        "unverified_train_transfers": 0,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 0
+      },
+      "planner_visit_count": 4,
+      "planner_unknown_opening_hours_flags": 4
+    },
+    {
+      "baseline": {
+        "train_buffer_conflicts": 1,
+        "unverified_train_transfers": 1,
+        "accessibility_violations": 4,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 1
+      },
+      "constraint_aware": {
+        "train_buffer_conflicts": 0,
+        "unverified_train_transfers": 0,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 0
+      },
+      "planner_visit_count": 4,
+      "planner_unknown_opening_hours_flags": 3
+    },
+    {
+      "baseline": {
+        "train_buffer_conflicts": 2,
+        "unverified_train_transfers": 1,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 1
+      },
+      "constraint_aware": {
+        "train_buffer_conflicts": 0,
+        "unverified_train_transfers": 0,
+        "accessibility_violations": 0,
+        "budget_overrun_days": 0,
+        "missing_dinner_slots": 0
+      },
+      "planner_visit_count": 3,
+      "planner_unknown_opening_hours_flags": 3
+    }
+  ],
+  "aggregate": {
+    "train_buffer_conflicts": {
+      "baseline_total": 15,
+      "constraint_aware_total": 0
+    },
+    "unverified_train_transfers": {
+      "baseline_total": 10,
+      "constraint_aware_total": 0
+    },
+    "accessibility_violations": {
+      "baseline_total": 20,
+      "constraint_aware_total": 0
+    },
+    "budget_overrun_days": {
+      "baseline_total": 8,
+      "constraint_aware_total": 0
+    },
+    "missing_dinner_slots": {
+      "baseline_total": 10,
+      "constraint_aware_total": 0
+    }
+  }
+}

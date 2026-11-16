@@ -1,0 +1,1 @@
+"""Edinburgh Group Trip Planner."""

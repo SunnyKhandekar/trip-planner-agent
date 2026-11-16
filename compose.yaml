@@ -1,0 +1,15 @@
+services:
+  trip-planner:
+    build: .
+    container_name: edinburgh-trip-planner
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - trip_data:/app/data-volume
+    environment:
+      DATABASE_URL: sqlite:////app/data-volume/trip_planner.db
+    restart: unless-stopped
+volumes:
+  trip_data:

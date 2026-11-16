@@ -1,0 +1,14 @@
+[project]
+name = "edinburgh-group-trip-planner"
+version = "0.1.0"
+description = "Constraint-aware AI trip planner for groups visiting Edinburgh"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
